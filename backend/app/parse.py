@@ -175,9 +175,14 @@ def parse_query(q: str) -> dict:
 
 
 def _token_hit(tok: str, words: list[str], joined: str) -> bool:
+    """A query word matches a whole product word, the start of a longer word (5+ letters typed),
+    two words written together ("taif" ~ "ta if"), or a near-identical word (typo).
+    It never matches in the middle of another word ("asad" must not match "Casadei")."""
     if tok in words:
         return True
-    if len(tok) >= 4 and tok in joined.replace(" ", ""):
+    if len(tok) >= 5 and any(w.startswith(tok) for w in words):
+        return True
+    if any(a + b == tok for a, b in zip(words, words[1:])):
         return True
     if len(tok) >= 5:
         for w in words:

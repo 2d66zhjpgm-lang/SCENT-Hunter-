@@ -73,3 +73,9 @@ def test_smart_query():
     assert q["tokens"] == ["areej", "dore", "russian", "oud"] and "sample" in q["flags"]
     assert parse_query("Baccarat Rouge 540 under 250")["budget_eur"] == 250
     assert parse_query("Hiram Green Moon Bloom")["budget_eur"] is None
+
+
+def test_no_mid_word_matches():
+    assert not is_relevant(["asad"], "Casadei", "Profumo Casadei Uomo")
+    assert is_relevant(["lattafa", "asad"], "Lattafa", "Asad Eau de Parfum 100ml")
+    assert is_relevant(["taif"], "Ormonde Jayne", "Ta if")

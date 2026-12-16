@@ -63,6 +63,16 @@ CURATED: list[dict] = [
     {"domain": "www.peonymelbourne.com.au", "name": "Peony Melbourne", "country": "AU", "tier": "boutique"},
     # Japan
     {"domain": "noseshop.jp", "name": "Nose Shop", "country": "JP", "tier": "boutique"},
+    # Arabic / Middle-Eastern perfumery specialists (Lattafa, Afnan, Armaf, Rasasi, Al Haramain, Maison Alhambra…)
+    # Country/currency/shipping countries are taken from each store's own /meta.json when it is detected.
+    {"domain": "www.orientfragance.com", "name": "Orient Fragance", "country": "ES", "tier": "boutique"},
+    {"domain": "arabicparfums.com", "name": "Arabic Parfums", "country": "ES", "tier": "boutique"},
+    {"domain": "shahrazada.com", "name": "Shahrazada", "country": None, "tier": "boutique"},
+    {"domain": "www.intenseoud.com", "name": "Intense Oud", "country": "US", "tier": "boutique"},
+    {"domain": "swissarabian.com", "name": "Swiss Arabian (brand store)", "country": "AE", "tier": "boutique"},
+    {"domain": "www.justmylook.com", "name": "Justmylook", "country": "GB", "tier": "department"},
+    {"domain": "www.fragrancehub.co.uk", "name": "Fragrance Hub", "country": "GB", "tier": "discounter"},
+    {"domain": "boozyshop.com", "name": "Boozyshop", "country": "NL", "tier": "department"},
 ]
 
 DETECT_MAX_AGE_S = 7 * 86400

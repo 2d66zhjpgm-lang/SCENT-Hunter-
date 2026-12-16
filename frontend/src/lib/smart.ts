@@ -21,6 +21,9 @@ export const BRANDS = [
   'Xerjoff', 'Zoologist', 'Yves Saint Laurent', 'Viktor & Rolf', 'Giorgio Armani', 'Prada', 'Jean Paul Gaultier',
   'Dolce & Gabbana', 'Versace', 'Givenchy', 'Valentino', 'Gucci', 'Narciso Rodriguez', 'Lancôme', 'Carolina Herrera',
   'Rasasi', 'Lattafa', 'Ajmal', 'Arabian Oud', 'Abdul Samad Al Qurashi', 'Swiss Arabian', 'Ensar Oud', 'Agarscents Bazaar',
+  'Afnan', 'Armaf', 'Al Haramain', 'Maison Alhambra', 'French Avenue', 'Fragrance World', 'Khadlaj', 'Ard Al Zaafaran',
+  'Paris Corner', 'Nabeel', 'Al Rehab', 'Zimaya', 'Emper', 'Rayhaan', 'Orientica', 'Asdaaf', 'Mamlakat Al Oud', 'Lattafa Pride',
+  'Afnan 9PM', 'Lattafa Khamrah', 'Lattafa Asad', 'Lattafa Yara', 'Armaf Club de Nuit', 'Rasasi Hawas', 'Al Haramain Amber Oud',
   'Imaginary Authors', 'Sixteen92', 'Slumberhouse', 'BeauFort', 'Ella K', 'Perris Monte Carlo', 'Bruno Fazzolari',
   'Hiram Green', 'Pekji', 'Nicolaï', 'Le Galion', 'Ramon Monegal', 'Jusbox', 'Boy Smells', 'Sora Dora', 'Fragrance du Bois',
 ];
