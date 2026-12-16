@@ -1,6 +1,6 @@
 // Local-first persistence: everything personal lives on the phone (localStorage).
 import { useCallback, useEffect, useState } from 'react';
-import type { Favorite, HistoryEntry, SavedSearch, Settings } from '../types';
+import type { Favorite, HistoryEntry, LocalAlert, SavedSearch, Settings } from '../types';
 
 const PREFIX = 'sh:';
 const listeners = new Map<string, Set<() => void>>();
@@ -52,6 +52,7 @@ export const useSettings = () => {
 export const useFavorites = () => useStored<Favorite[]>('favorites', []);
 export const useSavedSearches = () => useStored<SavedSearch[]>('saved', []);
 export const useHistory = () => useStored<HistoryEntry[]>('history', []);
+export const useLocalAlerts = () => useStored<LocalAlert[]>('alerts', []);
 
 export function deviceId(): string {
   let id = read<string>('device', '');

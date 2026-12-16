@@ -117,8 +117,21 @@ export interface HistoryEntry {
   snapshot?: Offer[];
 }
 
+export interface LocalAlert {
+  client_id: string;
+  query: string;
+  target_eur: number;
+  size_ml: number | null;
+  concentration: string | null;
+  country: string;
+  vat_rate: number;
+  active: boolean;
+  created_at: number;
+}
+
 export interface Alert {
   id: number;
+  client_id: string | null;
   query: string;
   size_ml: number | null;
   concentration: string | null;

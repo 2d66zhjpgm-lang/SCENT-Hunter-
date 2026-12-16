@@ -1,4 +1,4 @@
-import type { Alert, Lead, Offer, ParsedQuery, Retailer, ShippingRule, SourceStatus, Status, Cost } from '../types';
+import type { Alert, LocalAlert, Lead, Offer, ParsedQuery, Retailer, ShippingRule, SourceStatus, Status, Cost } from '../types';
 import { deviceId, getSettings } from './storage';
 
 export class ApiError extends Error {
@@ -86,6 +86,8 @@ export const api = {
   putRule: (r: Omit<ShippingRule, 'updated_at'>) => req('/api/shipping-rules', { method: 'PUT', body: JSON.stringify(r) }),
   deleteRule: (domain: string, country: string) => req(`/api/shipping-rules/${encodeURIComponent(domain)}/${country}`, { method: 'DELETE' }),
   alerts: () => req<Alert[]>(`/api/alerts?device_id=${deviceId()}`),
+  syncAlerts: (alerts: LocalAlert[]) => req<Alert[]>('/api/alerts/sync', { method: 'POST', body: JSON.stringify({
+    device_id: deviceId(), alerts: alerts.map(({ created_at: _c, ...a }) => a) }) }),
   createAlert: (a: { query: string; target_eur: number; size_ml: number | null; concentration: string | null; country: string; vat_rate: number }) =>
     req<{ id: number }>('/api/alerts', { method: 'POST', body: JSON.stringify({ ...a, device_id: deviceId() }) }),
   checkAlert: (id: number) => req<{ triggered: boolean; best: { total_eur: number; retailer_name: string } | null }>(`/api/alerts/${id}/check?device_id=${deviceId()}`, { method: 'POST' }),

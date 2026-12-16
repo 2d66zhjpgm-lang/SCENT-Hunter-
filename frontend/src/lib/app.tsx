@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, streamSearch, vatFor } from './api';
+import { resubscribePush } from './push';
 import { read, useHistory, useSettings } from './storage';
 import type { HistoryEntry, Offer, SearchResult, SourceStatus, Status } from '../types';
 
@@ -19,6 +20,7 @@ interface Ctx {
   toastMsg: string | null;
   status: Status | null;
   statusError: string | null;
+  statusCode: number | null;
   refreshStatus: () => void;
   result: SearchResult | null;
   searching: boolean;
@@ -40,6 +42,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toastMsg, setToast] = useState<string | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusCode, setStatusCode] = useState<number | null>(null);
   const [result, setResult] = useState<SearchResult | null>(null);
   const [searching, setSearching] = useState(false);
   const [settings] = useSettings();
@@ -50,7 +53,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const vat = vatFor(settings.country, status, settings.vatRate);
 
   const refreshStatus = useCallback(() => {
-    api.status().then((s) => { setStatus(s); setStatusError(null); }).catch((e: ApiError) => setStatusError(e.message));
+    api.status().then((s) => { setStatus(s); setStatusError(null); setStatusCode(null); resubscribePush(); })
+      .catch((e: ApiError) => { setStatusError(e.message); setStatusCode(e.status); });
   }, []);
   useEffect(refreshStatus, [refreshStatus, settings.apiBase, settings.token]);
 
@@ -129,7 +133,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppCtx.Provider value={{
       tab, setTab, stacks, push, pop, sheet, openSheet: setSheet, closeSheet: () => setSheet(null), toast, toastMsg,
-      status, statusError, refreshStatus, result, searching, runSearch, showSnapshot, clearSearch, vat,
+      status, statusError, statusCode, refreshStatus, result, searching, runSearch, showSnapshot, clearSearch, vat,
     }}>
       {children}
     </AppCtx.Provider>

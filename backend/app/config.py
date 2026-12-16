@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # Optional shared secret. When set, the phone must send it (Settings → Access token).
     # Strongly recommended whenever the backend is reachable from the internet (e.g. via a tunnel).
     access_token: str = ""
+    # Set to true when the backend is reachable from the internet (cloud hosting).
+    # Then ACCESS_TOKEN is mandatory: without it every API call is refused.
+    public_deploy: bool = False
 
     # politeness / performance
     request_timeout_s: float = 12.0

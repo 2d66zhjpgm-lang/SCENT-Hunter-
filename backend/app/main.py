@@ -35,6 +35,8 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 
 def auth(x_access_token: str | None = Header(default=None), token: str | None = Query(default=None)):
+    if settings.public_deploy and len(settings.access_token) < 8:
+        raise HTTPException(503, "Server misconfigured: set ACCESS_TOKEN (at least 8 characters) in the hosting settings")
     if settings.access_token and (x_access_token or token) != settings.access_token:
         raise HTTPException(401, "Access token required (Settings → Access token)")
 
@@ -251,6 +253,52 @@ async def create_alert(body: AlertIn):
         await db.commit()
         aid = cur.lastrowid
     return {"id": aid}
+
+
+class SyncAlert(BaseModel):
+    client_id: str = Field(min_length=4, max_length=64)
+    query: str = Field(min_length=2, max_length=120)
+    target_eur: float = Field(gt=0, le=100000)
+    size_ml: float | None = None
+    concentration: str | None = None
+    country: str = Field(min_length=2, max_length=2)
+    vat_rate: float = Field(ge=0, le=40)
+    active: bool = True
+
+
+class SyncIn(BaseModel):
+    device_id: str = Field(min_length=8, max_length=64)
+    alerts: list[SyncAlert] = Field(max_length=100)
+
+
+@app.post("/api/alerts/sync", dependencies=[Depends(auth)])
+async def sync_alerts(body: SyncIn):
+    """The phone is the source of truth for alert definitions (survives server restarts on free hosting).
+    Upsert what the phone has, delete what it no longer has, return server-side status (last prices, history)."""
+    ids = [a.client_id for a in body.alerts]
+    async with connect() as db:
+        for a in body.alerts:
+            r = await (await db.execute("SELECT id, target_eur FROM alerts WHERE device_id=? AND client_id=?",
+                                        (body.device_id, a.client_id))).fetchone()
+            if r:
+                await db.execute(
+                    "UPDATE alerts SET query=?, target_eur=?, size_ml=?, concentration=?, country=?, vat_rate=?, active=?, "
+                    "triggered_at=CASE WHEN ?<>target_eur THEN NULL ELSE triggered_at END WHERE id=?",
+                    (a.query, a.target_eur, a.size_ml, a.concentration, a.country.upper(), a.vat_rate, int(a.active),
+                     a.target_eur, r["id"]))
+            else:
+                await db.execute(
+                    "INSERT INTO alerts(device_id, client_id, query, size_ml, concentration, target_eur, country, vat_rate, "
+                    "created_at, active) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (body.device_id, a.client_id, a.query, a.size_ml, a.concentration, a.target_eur, a.country.upper(),
+                     a.vat_rate, time.time(), int(a.active)))
+        rows = await (await db.execute("SELECT id, client_id FROM alerts WHERE device_id=?", (body.device_id,))).fetchall()
+        for r in rows:
+            if r["client_id"] not in ids:
+                await db.execute("DELETE FROM alerts WHERE id=?", (r["id"],))
+                await db.execute("DELETE FROM price_history WHERE alert_id=?", (r["id"],))
+        await db.commit()
+    return await alerts.list_for(body.device_id)
 
 
 @app.post("/api/alerts/{aid}/check", dependencies=[Depends(auth)])

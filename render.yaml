@@ -1,0 +1,16 @@
+# Render Blueprint: Dashboard → New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: scent-hunter
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ACCESS_TOKEN        # your app password (min. 8 characters). Render asks for it when you create the Blueprint.
+        sync: false
+      - key: PUBLIC_DEPLOY
+        value: "true"
+      - key: VAPID_SUBJECT
+        value: mailto:admin@localhost
+      # Optional — add later in the dashboard (Environment tab): BRAVE_API_KEY, SERPAPI_KEY, SEARXNG_URL

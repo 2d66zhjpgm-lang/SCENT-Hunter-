@@ -64,6 +64,9 @@ async def connect():
 async def init_db() -> None:
     async with connect() as db:
         await db.executescript(SCHEMA)
+        cols = [r[1] for r in await (await db.execute("PRAGMA table_info(alerts)")).fetchall()]
+        if "client_id" not in cols:
+            await db.execute("ALTER TABLE alerts ADD COLUMN client_id TEXT")
         await db.commit()
 
 

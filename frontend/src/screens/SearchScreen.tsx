@@ -24,6 +24,23 @@ function SearchField({ value, onChange, onSubmit, compact, autoFocus }: { value:
   );
 }
 
+function TokenCard() {
+  const [s, set] = useSettings();
+  const { refreshStatus } = useApp();
+  const [v, setV] = useState(s.token);
+  return (
+    <form className="card" style={{ padding: 16, marginTop: 16 }} onSubmit={(e) => { e.preventDefault(); set({ ...s, token: v.trim() }); setTimeout(refreshStatus, 50); }}>
+      <b>Enter your access password</b>
+      <div className="note">Your server is protected. Type the ACCESS_TOKEN you chose when you set up the hosting. It is stored only on this iPhone.</div>
+      <div className="searchbox compact" style={{ marginTop: 12 }}>
+        <input type="password" value={v} onChange={(e) => setV(e.target.value)} placeholder="Access password" autoCapitalize="none" autoCorrect="off" />
+        <button className="searchgo" type="submit">Unlock</button>
+      </div>
+      {s.token && <div className="note" style={{ color: 'var(--bad)', marginTop: 8 }}>The saved password was not accepted.</div>}
+    </form>
+  );
+}
+
 function hiddenReason(o: Offer) {
   if (o.flags.includes('dupe')) return true;
   if (o.flags.includes('other_product')) return true;
@@ -52,7 +69,7 @@ function applyFilters(r: SearchResult, f: Filters, country: string) {
 }
 
 export function SearchScreen() {
-  const { result, searching, runSearch, clearSearch, openSheet, status, statusError, toast } = useApp();
+  const { result, searching, runSearch, clearSearch, openSheet, status, statusError, statusCode, toast } = useApp();
   const [q, setQ] = useState(result?.query ?? '');
   const [history] = useHistory();
   const [saved, setSaved] = useSavedSearches();
@@ -82,8 +99,9 @@ export function SearchScreen() {
           <SearchField value={q} onChange={setQ} onSubmit={submit} />
           <div className="hint" style={{ margin: '10px 4px 0' }}>Add a size or concentration to match exactly, e.g. “Hiram Green Moon Bloom 50ml EDP”.</div>
 
-          {statusError && (
-            <div className="errorbox"><b>Backend not reachable</b><div className="note" style={{ color: 'inherit' }}>{statusError}</div></div>
+          {statusCode === 401 ? <TokenCard /> : statusError && (
+            <div className="errorbox"><b>Backend not reachable</b><div className="note" style={{ color: 'inherit' }}>{statusError}</div>
+              <div className="note" style={{ color: 'inherit' }}>On free hosting the server may be waking up — wait 30–60 s and reopen the app.</div></div>
           )}
 
           {recent.length > 0 && (

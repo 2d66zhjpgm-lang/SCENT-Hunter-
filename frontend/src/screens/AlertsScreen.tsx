@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Alert } from '../types';
+import type { Alert, LocalAlert } from '../types';
+import { read, useLocalAlerts } from '../lib/storage';
 import { useApp } from '../lib/app';
 import { api } from '../lib/api';
 import { ago, CONC_SHORT, fmtEur } from '../lib/format';
@@ -15,9 +16,20 @@ export function AlertsScreen() {
   const [busy, setBusy] = useState<number | null>(null);
   const [perm, setPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
 
+  const [local, setLocal] = useLocalAlerts();
   const load = useCallback(() => {
-    api.alerts().then((a) => { setAlerts(a); setErr(null); }).catch((e) => setErr(e.message));
+    api.syncAlerts(read<LocalAlert[]>('alerts', [])).then((a) => { setAlerts(a); setErr(null); }).catch((e) => setErr(e.message));
   }, []);
+  const update = (client_id: string | null, change: Partial<LocalAlert> | null) => {
+    const next = read<LocalAlert[]>('alerts', []).flatMap((x) => (x.client_id !== client_id ? [x] : change ? [{ ...x, ...change }] : []));
+    setLocal(next);
+    api.syncAlerts(next).then(setAlerts).catch((e) => toast(e.message));
+  };
+  // show alerts stored on the phone even when the server cannot be reached
+  const shown: Alert[] | null = alerts ?? (err ? local.map((l, i) => ({ id: -1 - i, client_id: l.client_id, query: l.query, size_ml: l.size_ml,
+    concentration: l.concentration, target_eur: l.target_eur, country: l.country, active: l.active ? 1 : 0, created_at: l.created_at,
+    last_checked_at: null, last_best_eur: null, last_best_url: null, last_best_retailer: null, last_best_is_complete: null,
+    triggered_at: null, last_error: null, history: [] })) : null);
   useEffect(load, [load, sheet]);
 
   const check = async (a: Alert) => {
@@ -52,13 +64,13 @@ export function AlertsScreen() {
       {perm === 'granted' && (
         <button className="chip" style={{ marginBottom: 14 }} onClick={() => api.pushTest().then((r) => toast(r.sent ? 'Test notification sent' : 'No subscription on server — tap Enable again')).catch((e) => toast(e.message))}>Send test notification</button>
       )}
-      {err && <div className="errorbox"><b>Could not load alerts</b><div className="note" style={{ color: 'inherit' }}>{err}</div></div>}
-      {alerts && alerts.length === 0 && (
-        <div className="empty"><IBell size={48} /><h3>No price alerts</h3><div>Set an alert from any search or offer. Your computer checks prices every {status?.alert_interval_hours ?? 6} h while the backend is running.</div></div>
+      {err && <div className="errorbox"><b>Server not reachable — showing alerts saved on this iPhone</b><div className="note" style={{ color: 'inherit' }}>{err}</div></div>}
+      {shown && shown.length === 0 && (
+        <div className="empty"><IBell size={48} /><h3>No price alerts</h3><div>Set an alert from any search or offer. The server checks prices every {status?.alert_interval_hours ?? 6} h while the backend is running.</div></div>
       )}
-      {alerts && alerts.length > 0 && (
+      {shown && shown.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {alerts.map((a) => {
+          {shown.map((a) => {
             const hit = a.last_best_eur !== null && a.last_best_eur <= a.target_eur;
             return (
               <div key={a.id} className="card" style={{ padding: 16, opacity: a.active ? 1 : 0.55 }}>
@@ -70,7 +82,7 @@ export function AlertsScreen() {
                     </div>
                   </div>
                   {hit && <span className="badge inv">Target hit</span>}
-                  <Toggle on={!!a.active} label="Active" onChange={(v) => api.patchAlert(a.id, { active: v }).then(load)} />
+                  <Toggle on={!!a.active} label="Active" onChange={(v) => update(a.client_id, { active: v })} />
                 </div>
                 <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 14 }}>
                   <div>
@@ -82,17 +94,17 @@ export function AlertsScreen() {
                   <Spark values={a.history.map((h) => h.best_eur)} />
                 </div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
-                  <button className="chip" onClick={() => check(a)} disabled={busy === a.id}>{busy === a.id ? <span className="spinner" /> : <IRefresh size={15} />} Check now</button>
+                  <button className="chip" onClick={() => check(a)} disabled={busy === a.id || a.id < 0}>{busy === a.id ? <span className="spinner" /> : <IRefresh size={15} />} Check now</button>
                   <button className="chip" onClick={() => runSearch(a.query)}>Results</button>
                   {a.last_best_url && <a className="chip" href={a.last_best_url} target="_blank" rel="noopener noreferrer"><IExternal size={15} /></a>}
-                  <button className="chip" aria-label="Delete" onClick={() => { if (confirm('Delete this alert?')) api.deleteAlert(a.id).then(load); }}><ITrash size={15} /></button>
+                  <button className="chip" aria-label="Delete" onClick={() => { if (confirm('Delete this alert?')) update(a.client_id, null); }}><ITrash size={15} /></button>
                 </div>
               </div>
             );
           })}
         </div>
       )}
-      <div className="hint" style={{ marginTop: 16 }}>Background checks use free sources only unless ALERTS_USE_PAID_PROVIDERS is enabled on the server. “Check now” uses all configured sources.</div>
+      <div className="hint" style={{ marginTop: 16 }}>Alerts are kept on this iPhone and re-sent to the server each time you open this tab. Background checks only run while the server is awake and use free sources unless ALERTS_USE_PAID_PROVIDERS is enabled. “Check now” uses all configured sources.</div>
     </Page>
   );
 }

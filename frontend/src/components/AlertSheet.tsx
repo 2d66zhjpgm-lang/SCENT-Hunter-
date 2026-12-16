@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { Offer } from '../types';
 import { useApp } from '../lib/app';
 import { api } from '../lib/api';
-import { useSettings } from '../lib/storage';
+import { read, useLocalAlerts, useSettings } from '../lib/storage';
+import type { LocalAlert } from '../types';
 import { CONC_SHORT, fmtEur } from '../lib/format';
 import { Sheet } from './ui';
 import { IBell } from './Icons';
@@ -16,14 +17,19 @@ export function AlertSheet({ query, offer }: { query: string; offer?: Offer }) {
   const [conc, setConc] = useState(offer?.concentration ?? '');
   const [q, setQ] = useState(offer && offer.brand ? `${offer.brand} ${offer.title}`.replace(/\s+/g, ' ').trim() : query);
   const [busy, setBusy] = useState(false);
+  const [, setLocal] = useLocalAlerts();
 
   const save = async () => {
     const t = parseFloat(target.replace(',', '.'));
     if (!t || t <= 0) return toast('Enter a target price');
     setBusy(true);
     try {
-      await api.createAlert({ query: q, target_eur: t, size_ml: size ? parseFloat(size) : null, concentration: conc || null, country: settings.country, vat_rate: vat });
-      toast('Price alert created');
+      const a: LocalAlert = { client_id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}${Math.random()}`.replace('.', ''),
+        query: q.trim(), target_eur: t, size_ml: size ? parseFloat(size) : null, concentration: conc || null,
+        country: settings.country, vat_rate: vat, active: true, created_at: Date.now() / 1000 };
+      const next = [a, ...read<LocalAlert[]>('alerts', [])];
+      setLocal(next); // kept on the phone even if the server is asleep or restarted
+      try { await api.syncAlerts(next); toast('Price alert created'); } catch { toast('Alert saved on your iPhone — it will sync when the server is reachable'); }
       closeSheet();
     } catch (e) {
       toast((e as Error).message);
@@ -35,7 +41,7 @@ export function AlertSheet({ query, offer }: { query: string; offer?: Offer }) {
   return (
     <Sheet title="New price alert">
       <div className="muted small" style={{ marginBottom: 14 }}>
-        Your computer re-runs this search in the background and notifies you when the lowest <b>total</b> (in-stock, matching size and
+        The server re-runs this search in the background and notifies you when the lowest <b>total</b> (in-stock, matching size and
         concentration, ships to {settings.country}, not low-reliability) drops to your target.
         {offer?.total_eur ? ` Currently ${fmtEur(offer.total_eur)} at ${offer.retailer_name}.` : ''}
       </div>

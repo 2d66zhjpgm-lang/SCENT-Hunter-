@@ -11,10 +11,31 @@ log = logging.getLogger(__name__)
 KEY_FILE = settings.data_dir / "vapid_private.pem"
 
 
+def _derived_pem() -> bytes | None:
+    """On hosts with a temporary disk the key file would be lost on every restart, which silently breaks
+    existing iPhone subscriptions. With ACCESS_TOKEN set we derive the key from it, so it is stable."""
+    if not settings.access_token:
+        return None
+    import hashlib
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    n = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551  # P-256 order
+    seed = int.from_bytes(hashlib.sha256(b"scent-hunter-vapid:" + settings.access_token.encode()).digest(), "big")
+    key = ec.derive_private_key(seed % (n - 1) + 1, ec.SECP256R1())
+    return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                             serialization.NoEncryption())
+
+
 def _vapid():
     from py_vapid import Vapid01
 
-    if not KEY_FILE.exists():
+    pem = _derived_pem()
+    if pem is not None:
+        if not KEY_FILE.exists() or KEY_FILE.read_bytes() != pem:
+            KEY_FILE.write_bytes(pem)
+    elif not KEY_FILE.exists():
         v = Vapid01()
         v.generate_keys()
         v.save_key(str(KEY_FILE))
@@ -38,6 +59,8 @@ async def subscribe(device_id: str, sub: dict) -> None:
 
 async def send_to_device(device_id: str, payload: dict) -> int:
     from pywebpush import WebPushException, webpush
+
+    _vapid()  # make sure the key file exists (fresh disk after a restart)
 
     async with connect() as db:
         subs = await (await db.execute("SELECT * FROM push_subscriptions WHERE device_id=?", (device_id,))).fetchall()

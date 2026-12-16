@@ -22,3 +22,13 @@ export async function enablePush(): Promise<string> {
   await api.pushSubscribe(sub.toJSON());
   return 'ok';
 }
+
+/** After a server restart (free hosting) the server may have forgotten this phone: send the subscription again. */
+export async function resubscribePush() {
+  try {
+    if (!window.isSecureContext || !pushSupported() || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await api.pushSubscribe(sub.toJSON());
+  } catch { /* best effort */ }
+}

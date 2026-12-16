@@ -22,6 +22,11 @@ API keys stay in `backend/.env` on your computer and are never sent to the phone
 
 ---
 
+## 0. Phone only, no computer
+
+Deploy the server for free on Render with `render.yaml` (Docker). Step-by-step guide in Spanish, all doable from
+the iPhone: **[DESPLIEGUE_MOVIL.md](DESPLIEGUE_MOVIL.md)**.
+
 ## 1. Run it (Mac)
 
 Requirements: **Python 3.11+** and **Node.js 20+**.
