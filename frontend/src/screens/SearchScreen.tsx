@@ -6,21 +6,74 @@ import { CONC_SHORT, ago, flag, fmtEur, sizeLabel } from '../lib/format';
 import { NavBar } from '../components/ui';
 import { OfferCard, OfferSheet, SourcesSheet } from '../components/Offer';
 import { AlertSheet } from '../components/AlertSheet';
-import { IBell, IChevR, IGlobe, IRefresh, ISearch, IStar, IStore, IX } from '../components/Icons';
+import { IBell, IBottle, IChevR, IClock, IGlobe, IRefresh, ISearch, ISpark, IStar, IStore, IX } from '../components/Icons';
+import { didYouMean, norm, suggest } from '../lib/smart';
 
-const DEFAULT_FILTERS: Filters = { sort: 'total', size: null, concentration: null, inStock: false, shipsToMe: false, hideSamples: true, hideTesters: false, showHidden: false };
-const EXAMPLES = ['Ormonde Jayne Ta’if', 'Areej Le Doré Russian Oud', 'Bortnikoff Oud Maximus', 'Hiram Green Moon Bloom 50ml', 'Papillon Salome'];
+const DEFAULT_FILTERS: Filters = { sort: 'total', size: null, concentration: null, inStock: false, shipsToMe: false, hideSamples: true, hideTesters: false, showHidden: false, maxTotal: null };
+const EXAMPLES = ['Ormonde Jayne Ta’if 50ml extracto', 'MFK Baccarat Rouge 540 menos de 250€', 'Areej Le Doré Russian Oud', 'Hiram Green Moon Bloom 50ml sin tester', 'Papillon Salome en stock'];
 
-function SearchField({ value, onChange, onSubmit, compact, autoFocus }: { value: string; onChange: (v: string) => void; onSubmit: () => void; compact?: boolean; autoFocus?: boolean }) {
+function SearchField({ value, onChange, onSubmit, compact, autoFocus }: { value: string; onChange: (v: string) => void; onSubmit: (q?: string) => void; compact?: boolean; autoFocus?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const [history] = useHistory();
+  const [saved] = useSavedSearches();
+  const sugg = useMemo(() => (focused && typed ? suggest(value, history.map((h) => h.query), saved.map((x) => x.query)) : []),
+    [focused, typed, value, history, saved]);
+  const pick = (t: string) => { onChange(t); setTyped(false); ref.current?.blur(); onSubmit(t); };
   return (
-    <form className={`searchbox ${compact ? 'compact' : ''}`} onSubmit={(e) => { e.preventDefault(); ref.current?.blur(); onSubmit(); }} role="search">
-      <ISearch size={compact ? 20 : 24} />
-      <input ref={ref} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Brand, perfume, size…" enterKeyHint="search"
-        autoCapitalize="words" autoCorrect="off" spellCheck={false} autoFocus={autoFocus} aria-label="Search perfumes" />
-      {value && <button type="button" className="clearbtn" onClick={() => { onChange(''); ref.current?.focus(); }} aria-label="Clear"><IX size={20} /></button>}
-      <button className="searchgo" type="submit">Search</button>
-    </form>
+    <div style={{ position: 'relative' }}>
+      <form className={`searchbox ${compact ? 'compact' : ''}`} onSubmit={(e) => { e.preventDefault(); setTyped(false); ref.current?.blur(); onSubmit(); }} role="search">
+        <ISearch size={compact ? 20 : 24} />
+        <input ref={ref} value={value} onChange={(e) => { onChange(e.target.value); setTyped(true); }} placeholder="Perfume, size, budget…" enterKeyHint="search"
+          autoCapitalize="words" autoCorrect="off" spellCheck={false} autoFocus={autoFocus} aria-label="Search perfumes"
+          onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 150)} />
+        {value && <button type="button" className="clearbtn" onClick={() => { onChange(''); ref.current?.focus(); }} aria-label="Clear"><IX size={20} /></button>}
+        <button className="searchgo" type="submit">Search</button>
+      </form>
+      {sugg.length > 0 && (
+        <div className="suggest" role="listbox">
+          {sugg.map((x) => (
+            <button key={x.kind + x.text} role="option" className="row" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(x.text)}>
+              <span className="faint" style={{ width: 22, display: 'grid', placeItems: 'center' }}>
+                {x.kind === 'history' ? <IClock size={18} /> : x.kind === 'saved' ? <IStar size={18} filled /> : x.kind === 'fix' ? <ISpark size={18} /> : x.kind === 'brand' ? <IStore size={18} /> : <IBottle size={18} />}
+              </span>
+              <div className="grow ellipsis">{x.label && <span className="muted">{x.label}: </span>}<b style={{ fontWeight: x.kind === 'fix' ? 650 : 450 }}>{x.text}</b></div>
+              <span className="tiny faint">{x.kind === 'brand' ? 'brand' : x.kind === 'product' ? 'seen before' : ''}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const INTENT_LABEL: Record<string, string> = { exclude_testers: 'No testers', in_stock: 'In stock', ships_to_me: 'Ships to me', exclude_samples: 'Full bottles' };
+
+/** Shows how the query was understood; each chip can be removed. */
+function Understood({ result, filters: f, setFilters }: { result: SearchResult; filters: Filters; setFilters: (f: Filters) => void }) {
+  const p = result.parsed;
+  if (!p) return null;
+  const chips: { label: string; off?: () => void }[] = [];
+  if (p.name) chips.push({ label: `“${p.name}”` });
+  Object.entries(p.aliases ?? {}).forEach(([a, full]) => chips.push({ label: `${a.toUpperCase()} = ${full}` }));
+  if (f.size !== null) chips.push({ label: sizeLabel(f.size)!, off: () => setFilters({ ...f, size: null }) });
+  if (f.concentration) chips.push({ label: CONC_SHORT[f.concentration] ?? f.concentration, off: () => setFilters({ ...f, concentration: null }) });
+  if (f.maxTotal !== null) chips.push({ label: `≤ ${fmtEur(f.maxTotal, true)} total`, off: () => setFilters({ ...f, maxTotal: null }) });
+  (p.intents ?? []).forEach((i) => {
+    const key = ({ exclude_testers: 'hideTesters', in_stock: 'inStock', ships_to_me: 'shipsToMe', exclude_samples: 'hideSamples' } as const)[i as 'in_stock'];
+    if (key && f[key]) chips.push({ label: INTENT_LABEL[i], off: () => setFilters({ ...f, [key]: false }) });
+  });
+  if (chips.length < 2) return null;
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div className="tiny muted" style={{ textTransform: 'uppercase', letterSpacing: '.08em', margin: '0 4px 8px' }}><ISpark size={13} /> Understood as</div>
+      <div className="chips">
+        {chips.map((c) => (
+          <button key={c.label} className={`chip ${c.off ? 'on' : ''}`} onClick={c.off} disabled={!c.off}>{c.label}{c.off && <IX size={16} />}</button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -54,6 +107,7 @@ function applyFilters(r: SearchResult, f: Filters, country: string) {
   if (f.size !== null) list = list.filter((o) => o.size_ml === f.size);
   if (f.concentration) list = list.filter((o) => o.concentration === f.concentration);
   if (f.inStock) list = list.filter((o) => o.available !== false);
+  if (f.maxTotal !== null) list = list.filter((o) => o.total_eur !== null && o.total_eur <= f.maxTotal!);
   if (f.shipsToMe) list = list.filter((o) => o.shipping.status !== 'not_shipped');
   if (f.hideSamples && !(r.parsed?.flags ?? []).includes('sample')) list = list.filter((o) => !o.flags.includes('sample'));
   if (f.hideTesters) list = list.filter((o) => !o.flags.includes('tester'));
@@ -77,15 +131,30 @@ export function SearchScreen() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [scrolled, setScrolled] = useState(false);
   const lastQuery = useRef<string | null>(null);
+  const lastParsed = useRef<unknown>(null);
 
   if (result && result.query !== lastQuery.current) {
     lastQuery.current = result.query;
     if (q !== result.query) setQ(result.query);
-    const p = result.parsed;
-    setFilters({ ...DEFAULT_FILTERS, hideSamples: !(p?.flags ?? []).includes('sample') });
+    setFilters(DEFAULT_FILTERS);
+  }
+  if (result?.parsed && result.parsed !== lastParsed.current) {
+    // apply what the smart search understood (budget, size, concentration, preferences) as removable filters
+    lastParsed.current = result.parsed;
+    const p = result.parsed, it = p.intents ?? [];
+    setFilters({
+      ...DEFAULT_FILTERS,
+      size: p.size_ml ?? null,
+      concentration: p.concentration ?? null,
+      maxTotal: p.budget_eur ?? null,
+      inStock: it.includes('in_stock'),
+      shipsToMe: it.includes('ships_to_me'),
+      hideTesters: it.includes('exclude_testers'),
+      hideSamples: !(p.flags ?? []).includes('sample'),
+    });
   }
 
-  const submit = () => { if (q.trim().length >= 2) runSearch(q); };
+  const submit = (text?: string) => { const t = (text ?? q).trim(); if (t.length >= 2) runSearch(t); };
   const isSaved = !!result && saved.some((s) => s.query.toLowerCase() === result.query.toLowerCase());
 
   if (!result) {
@@ -97,7 +166,7 @@ export function SearchScreen() {
           <div className="wordmark" style={{ marginTop: 18 }}>Scent Hunter</div>
           <h1 className="largetitle" style={{ fontSize: 32, lineHeight: 1.1, margin: '10px 0 22px' }}>Find any bottle.<br /><span className="muted">Anywhere.</span></h1>
           <SearchField value={q} onChange={setQ} onSubmit={submit} />
-          <div className="hint" style={{ margin: '10px 4px 0' }}>Add a size or concentration to match exactly, e.g. “Hiram Green Moon Bloom 50ml EDP”.</div>
+          <div className="hint" style={{ margin: '10px 4px 0' }}>Write it like you’d say it, in Spanish or English: “Ta’if extracto 50 ml menos de 200€ sin tester”. Typos and abbreviations (MFK, PDM…) are understood.</div>
 
           {statusCode === 401 ? <TokenCard /> : statusError && (
             <div className="errorbox"><b>Backend not reachable</b><div className="note" style={{ color: 'inherit' }}>{statusError}</div>
@@ -203,6 +272,7 @@ export function SearchScreen() {
 
         {result.error && <div className="errorbox"><b>Search failed</b><div className="note" style={{ color: 'inherit' }}>{result.error}</div></div>}
 
+        <Understood result={result} filters={filters} setFilters={setFilters} />
         <FilterBar result={result} filters={filters} setFilters={setFilters} />
 
         {list.length > 0 && (
@@ -223,6 +293,14 @@ export function SearchScreen() {
             <IGlobe size={22} /><div className="grow"><div>{result.leads.length} more store{result.leads.length > 1 ? 's' : ''} found</div><div className="sub">Price not machine-readable — open to check</div></div><IChevR size={18} />
           </button>
         )}
+        {result.done && list.length === 0 && result.offers.length > 0 && (
+          <div className="card" style={{ padding: 16, marginTop: 12 }}>
+            <b>{result.offers.length} offers found, none match your filters</b>
+            <div className="note">Remove a chip above (size, budget…) or reset all filters.</div>
+            <button className="chip on" style={{ marginTop: 10 }} onClick={() => setFilters({ ...DEFAULT_FILTERS, hideSamples: false })}>Show all {result.offers.length} offers</button>
+          </div>
+        )}
+        {result.done && result.offers.length === 0 && !result.error && <NoResultHelp result={result} onSearch={(t) => { setQ(t); runSearch(t); }} />}
         {result.done && result.offers.length === 0 && !result.error && (
           <div className="empty" style={{ paddingTop: 30 }}>
             <h3>Nothing priced yet</h3>
@@ -232,6 +310,27 @@ export function SearchScreen() {
         {result.done && result.fx?.as_of && <div className="hint" style={{ textAlign: 'center', marginTop: 18 }}>EUR via {result.fx.source} reference rates of {result.fx.as_of}. Totals marked “+” are incomplete.</div>}
       </div>
     </>
+  );
+}
+
+function NoResultHelp({ result, onSearch }: { result: SearchResult; onSearch: (q: string) => void }) {
+  const p = result.parsed;
+  const ideas: string[] = [];
+  const fix = didYouMean(result.query);
+  if (fix) ideas.push(fix);
+  if (p?.name) {
+    if (p.name !== norm(result.query)) ideas.push(p.name); // without size / budget / preferences
+    const words = p.name.split(' ');
+    if (words.length > 2) ideas.push(words.slice(-2).join(' ')); // just the perfume name, without brand
+  }
+  suggest(p?.name || result.query, [], []).filter((s) => s.kind !== 'fix').slice(0, 3).forEach((s) => ideas.push(s.text));
+  const uniq = [...new Set(ideas.map((i) => i.trim()))].filter((i) => i && norm(i) !== norm(result.query)).slice(0, 5);
+  if (!uniq.length) return null;
+  return (
+    <div className="section">
+      <div className="sectiontitle"><span><ISpark size={13} /> Try instead</span></div>
+      <div className="chips">{uniq.map((i) => <button key={i} className="chip" onClick={() => onSearch(i)}>{i}</button>)}</div>
+    </div>
   );
 }
 

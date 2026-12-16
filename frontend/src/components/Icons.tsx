@@ -27,5 +27,6 @@ export const IGlobe = (p: P) => <S {...p}><circle cx="12" cy="12" r="8.5" /><pat
 export const ITruck = (p: P) => <S {...p}><path d="M3 6h11v10H3zM14 9h4l3 3.5V16h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17.5" cy="17.5" r="1.8" /></S>;
 export const IBottle = (p: P) => <S {...p}><rect x="9.5" y="2.5" width="5" height="3" rx=".8" /><path d="M10.5 5.5v2M13.5 5.5v2" /><rect x="6" y="7.5" width="12" height="14" rx="2.5" /><path d="M8 15h8" /></S>;
 export const IShield = (p: P) => <S {...p}><path d="M12 3 5 6v5.5c0 4.4 3 7.8 7 9.5 4-1.7 7-5.1 7-9.5V6Z" /></S>;
+export const ISpark = (p: P) => <S {...p}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></S>;
 export const IDot = ({ kind }: { kind: 'good' | 'info' | 'warn' | 'bad' }) =>
   kind === 'good' ? <ICheck size={16} strokeWidth={2.4} /> : kind === 'bad' ? <IWarn size={16} strokeWidth={2.2} /> : kind === 'warn' ? <IWarn size={16} /> : <IInfo size={16} />;

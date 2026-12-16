@@ -103,7 +103,9 @@ async def collect(q: str, *, use_paid: bool = True, country: str = "FR"):
     parsed = parse_query(q)
     tokens = parsed["tokens"]
     # free-text query for store search: drop size words, keep brand/name/concentration
-    store_q = " ".join(tokens) or q
+    store_q = parsed["name"] or q
+    if not tokens:
+        raise ValueError("Please include a brand or perfume name in your search")
     rets = await retailers.all_retailers(enabled_only=True)
     await retailers.ensure_detected(rets)
 
@@ -142,7 +144,8 @@ async def collect(q: str, *, use_paid: bool = True, country: str = "FR"):
             return
 
         async def fn():
-            urls = await finder(q, country)
+            web_q = " ".join(filter(None, [parsed["name"], f"{parsed['size_ml']:g}ml" if parsed["size_ml"] else None]))
+            urls = await finder(web_q or q, country)
             offers, leads, detail, newly = await _discover(urls, tokens, direct_domains)
             if newly:
                 asyncio.create_task(_register_discovered(newly))
@@ -158,7 +161,7 @@ async def collect(q: str, *, use_paid: bool = True, country: str = "FR"):
     gs = {"id": "web:google_shopping", "name": "Google Shopping · SerpAPI", "kind": "web"}
     if settings.serpapi_key and use_paid:
         async def gfn():
-            offers = await serpapi.search(q, country)
+            offers = await serpapi.search(parsed["name"] or q, country)
             offers = [o for o in offers if is_relevant(tokens, o.get("title"))]
             for o in offers:
                 d = urlparse(o.get("url") or "").netloc.lower()
@@ -187,6 +190,14 @@ async def build_ctx(country: str, vat_rate: float, zip_code: str, parsed: dict) 
     return {"country": country, "vat_rate": vat_rate, "rules": rules, "quotes": quotes, "parsed": parsed}
 
 
+def _scored(raw: list[dict], ctx: dict) -> list[dict]:
+    """Every offer sent to the phone must be complete (incl. reliability). Scores of streamed batches are
+    provisional (compared within the batch); the final 'done' event re-scores across all results."""
+    out = [enrich(o, ctx) for o in raw]
+    score_trust(out, ctx)
+    return out
+
+
 def cache_key(q: str, use_paid: bool, country: str) -> str:
     return f"v1|{norm(q)}|{int(use_paid)}|{country}"
 
@@ -205,7 +216,7 @@ async def stream(q: str, *, country: str, vat_rate: float, zip_code: str = "", u
                "sources": [{k: s[k] for k in ("id", "name", "kind")} for s in cached["sources"]]}
         for s in cached["sources"]:
             raw = [o for o in cached["offers"] if o["_src"] == s["id"]]
-            yield {"type": "source", "source": s, "offers": [enrich(o, ctx) for o in raw]}
+            yield {"type": "source", "source": s, "offers": _scored(raw, ctx)}
         all_raw, all_leads, sources = cached["offers"], cached["leads"], cached["sources"]
     else:
         started = False
@@ -226,7 +237,7 @@ async def stream(q: str, *, country: str, vat_rate: float, zip_code: str = "", u
             all_raw.extend(offers)
             all_leads.extend(leads)
             sources.append(status)
-            yield {"type": "source", "source": status, "offers": [enrich(o, ctx) for o in offers]}
+            yield {"type": "source", "source": status, "offers": _scored(offers, ctx)}
         if started:
             await cache_put(key, {"offers": all_raw, "leads": all_leads, "sources": sources})
 

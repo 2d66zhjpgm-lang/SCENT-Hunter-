@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { AppProvider, useApp, type Tab } from './lib/app';
 import { SheetHost, Toast } from './components/ui';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { IBell, IClock, IGear, IHeart, ISearch } from './components/Icons';
 import { SearchScreen } from './screens/SearchScreen';
 import { SavedScreen } from './screens/SavedScreen';
@@ -35,18 +36,18 @@ function EdgeSwipe({ onBack }: { onBack: () => void }) {
 }
 
 function TabView({ tab }: { tab: (typeof TABS)[number] }) {
-  const { stacks, pop } = useApp();
+  const { stacks, pop, clearSearch } = useApp();
   const stack = stacks[tab.id];
   return (
     <div className="tabview">
       <motion.div className="screen" animate={{ x: stack.length ? '-28%' : 0, opacity: stack.length ? 0.6 : 1 }} transition={{ duration: 0.38, ease: [0.32, 0.72, 0, 1] }}>
-        {tab.root()}
+        <ErrorBoundary onReset={clearSearch}>{tab.root()}</ErrorBoundary>
       </motion.div>
       <AnimatePresence initial={false}>
         {stack.map((e, i) => (
           <motion.div key={e.key + i} className="screen" style={{ zIndex: 10 + i, boxShadow: '-10px 0 30px rgba(0,0,0,.6)' }}
             initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ duration: 0.38, ease: [0.32, 0.72, 0, 1] }}>
-            {e.render()}
+            <ErrorBoundary onReset={pop}>{e.render()}</ErrorBoundary>
             <EdgeSwipe onBack={pop} />
           </motion.div>
         ))}
@@ -78,7 +79,7 @@ function Shell() {
           </button>
         ))}
       </nav>
-      <SheetHost />
+      <ErrorBoundary><SheetHost /></ErrorBoundary>
       <Toast />
     </div>
   );

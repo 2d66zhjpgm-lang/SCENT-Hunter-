@@ -59,7 +59,10 @@ export interface SourceStatus {
 
 export interface Lead { url: string; domain: string; title: string | null; snippet: string | null; reason: string }
 
-export interface ParsedQuery { raw: string; tokens: string[]; size_ml: number | null; concentration: string | null; flags: string[] }
+export interface ParsedQuery {
+  raw: string; tokens: string[]; name?: string; size_ml: number | null; concentration: string | null; flags: string[];
+  budget_eur?: number | null; intents?: string[]; aliases?: Record<string, string>;
+}
 
 export interface SearchResult {
   query: string;
@@ -92,6 +95,7 @@ export interface Filters {
   hideSamples: boolean;
   hideTesters: boolean;
   showHidden: boolean;
+  maxTotal: number | null;
 }
 
 export interface Favorite {

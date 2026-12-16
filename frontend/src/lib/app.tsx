@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, streamSearch, vatFor } from './api';
 import { resubscribePush } from './push';
+import { normalizeOffer } from './normalize';
+import { learnFromOffers } from './smart';
 import { read, useHistory, useSettings } from './storage';
 import type { HistoryEntry, Offer, SearchResult, SourceStatus, Status } from '../types';
 
@@ -89,7 +91,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (ev.type === 'start') {
         setResult((r) => r && { ...r, parsed: ev.parsed, cached_at: ev.cached_at, sources: ev.sources.map((x) => ({ ...x, status: 'pending' as const })) });
       } else if (ev.type === 'source') {
-        live = [...live, ...ev.offers].sort((a, b) => (a.total_eur ?? 1e9) - (b.total_eur ?? 1e9));
+        live = [...live, ...ev.offers.map(normalizeOffer)].sort((a, b) => (a.total_eur ?? 1e9) - (b.total_eur ?? 1e9));
         const snapshot = live;
         setResult((r) => r && {
           ...r, offers: snapshot,
@@ -98,15 +100,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
             : [...r.sources, ev.source],
         });
       } else if (ev.type === 'done') {
-        setResult((r) => r && { ...r, offers: ev.offers, leads: ev.leads, sources: mergeSources(r.sources, ev.sources), done: true, fx: ev.fx, cached_at: ev.cached_at, checked_at: ev.checked_at });
-        const valid = ev.offers.filter((o) => o.total_eur !== null && o.match.score >= 70 && !o.flags.includes('dupe') && o.trust.level !== 'low');
+        const offers = ev.offers.map(normalizeOffer);
+        setResult((r) => r && { ...r, offers, leads: ev.leads, sources: mergeSources(r.sources, ev.sources), done: true, fx: ev.fx, cached_at: ev.cached_at, checked_at: ev.checked_at });
+        learnFromOffers(offers);
+        const valid = offers.filter((o) => o.total_eur !== null && o.match.score >= 70 && !o.flags.includes('dupe') && o.trust.level !== 'low');
         const best = valid[0] ?? null;
         const entry: HistoryEntry = {
-          id: `${Date.now()}`, query: q, at: Date.now() / 1000, offerCount: ev.offers.length,
+          id: `${Date.now()}`, query: q, at: Date.now() / 1000, offerCount: offers.length,
           bestTotal: best?.total_eur ?? null, bestRetailer: best?.retailer_name ?? null, bestComplete: !!best?.total_is_complete,
           sourcesChecked: ev.sources.filter((x) => x.status !== 'skipped').length,
           sourcesOk: ev.sources.filter((x) => x.status === 'ok' || x.status === 'no_results').length,
-          snapshot: ev.offers.slice(0, 25),
+          snapshot: offers.slice(0, 25),
         };
         setHistory((h) => [entry, ...h.filter((x) => x.query.toLowerCase() !== q.toLowerCase())].slice(0, 100)
           .map((x, i) => (i < 20 ? x : { ...x, snapshot: undefined })));
@@ -125,7 +129,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSearching(false);
     setTabRaw('search');
     setStacks((s) => ({ ...s, search: [] }));
-    setResult({ query: h.query, parsed: null, sources: [], offers: h.snapshot ?? [], leads: [], done: true, checked_at: h.at, cached_at: h.at });
+    setResult({ query: h.query, parsed: null, sources: [], offers: (h.snapshot ?? []).map(normalizeOffer), leads: [], done: true, checked_at: h.at, cached_at: h.at });
   }, []);
 
   const clearSearch = useCallback(() => { abortRef.current?.abort(); setSearching(false); setResult(null); }, []);

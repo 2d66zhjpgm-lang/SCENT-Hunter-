@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Offer, SourceStatus, Lead, Favorite } from '../types';
+import { normalizeOffer } from '../lib/normalize';
 import { CONC_SHORT, TIER_LABEL, ago, flag, fmtEur, fmtMoney, sizeLabel } from '../lib/format';
 import { useApp } from '../lib/app';
 import { api } from '../lib/api';
@@ -19,7 +20,8 @@ export function totalCaption(o: Offer) {
   return parts.join(' · ');
 }
 
-export function OfferCard({ o, onOpen }: { o: Offer; onOpen: () => void }) {
+export function OfferCard({ o: raw, onOpen }: { o: Offer; onOpen: () => void }) {
+  const o = normalizeOffer(raw);
   const conc = o.concentration ? CONC_SHORT[o.concentration] : null;
   return (
     <button className="offer" onClick={onOpen}>
@@ -66,7 +68,8 @@ function CostRow({ label, c, extra }: { label: string; c: Offer['shipping']; ext
   );
 }
 
-export function OfferSheet({ offer: initial, query }: { offer: Offer; query: string }) {
+export function OfferSheet({ offer: initialRaw, query }: { offer: Offer; query: string }) {
+  const initial = normalizeOffer(initialRaw);
   const { toast, openSheet, runSearch } = useApp();
   const [settings, setSettings] = useSettings();
   const [favs, setFavs] = useFavorites();

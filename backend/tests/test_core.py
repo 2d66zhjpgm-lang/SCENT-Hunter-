@@ -59,3 +59,17 @@ def test_enrich_eu_vs_import(monkeypatch):
     assert ruled["shipping"]["amount_eur"] == 0.0 and ruled["total_is_complete"] is True
     score_trust([uk, de, unknown, ruled], _ctx())
     assert all("trust" in o for o in (uk, de))
+
+
+def test_smart_query():
+    q = parse_query("busco Ormonde Jayne Ta'if extracto 50 ml menos de 200€ sin tester")
+    assert q["tokens"] == ["ormonde", "jayne", "taif"] and q["size_ml"] == 50 and q["concentration"] == "extrait"
+    assert q["budget_eur"] == 200 and "exclude_testers" in q["intents"]
+    q = parse_query("MFK Baccarat Rouge 540 200€ max en stock")
+    assert q["tokens"][:3] == ["maison", "francis", "kurkdjian"] and q["budget_eur"] == 200 and "in_stock" in q["intents"]
+    q = parse_query("PDM Layton 125ml por menos de 180 euros")
+    assert q["tokens"] == ["parfums", "marly", "layton"] and q["budget_eur"] == 180 and q["size_ml"] == 125
+    q = parse_query("Areej Le Doré Russian Oud muestra")
+    assert q["tokens"] == ["areej", "dore", "russian", "oud"] and "sample" in q["flags"]
+    assert parse_query("Baccarat Rouge 540 under 250")["budget_eur"] == 250
+    assert parse_query("Hiram Green Moon Bloom")["budget_eur"] is None
